@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qPCR 점검 · 3배엽 판정</title>
+<meta name="description" content="qPCR 장비 결과 파일을 올리면 ΔΔCt 계산, 품질 점검, 3배엽 분화 판정을 브라우저 안에서 해 줍니다. 파일은 어디에도 보내지 않습니다.">
+<style>
+:root { --bg:#f7f8f6; --card:#fff; --ink:#1d2420; --muted:#5d6862; --line:#dfe4e0; --accent:#2f6f5e; --accent-soft:#e3efe9;
+  --ok:#1f7a4d; --ok-bg:#e4f3ea; --warn:#a15c00; --warn-bg:#fdf1dc; --bad:#b3261e; --bad-bg:#fbe6e4; --info:#3b5b8a; --info-bg:#e8eef8; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141816; --card:#1c211f; --ink:#e6ebe8; --muted:#9aa6a0; --line:#2f3733; --accent:#7cc4ad; --accent-soft:#22332d;
+  --ok:#7fd3a5; --ok-bg:#1d3127; --warn:#f0b35a; --warn-bg:#352a17; --bad:#f2958c; --bad-bg:#3a201e; --info:#9db8e6; --info-bg:#1f2838; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 28px 0 10px; } h3 { font-size: 15px; margin: 0 0 6px; }
+.lead { color: var(--muted); margin: 0 0 18px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 12px 0; }
+.drop { display:block; border: 2px dashed var(--line); border-radius: 12px; padding: 28px 16px; text-align: center; background: var(--card); cursor: pointer; }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop b { display:block; font-size: 16px; margin-bottom: 4px; }
+button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.row { display:flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.badge { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.b-pass { background: var(--ok-bg); color: var(--ok); } .b-border { background: var(--warn-bg); color: var(--warn); }
+.b-fail { background: var(--bad-bg); color: var(--bad); } .b-none { background: var(--line); color: var(--muted); }
+ul.flags { list-style: none; padding: 0; margin: 6px 0 0; }
+ul.flags li { padding: 5px 10px; border-left: 3px solid var(--line); margin: 4px 0; border-radius: 0 6px 6px 0; font-size: 13.5px; }
+li.error, li.bad { border-color: var(--bad); background: var(--bad-bg); } li.warn { border-color: var(--warn); background: var(--warn-bg); } li.info { border-color: var(--info); background: var(--info-bg); }
+.stat { display:inline-flex; gap: 6px; align-items: baseline; margin-right: 14px; } .stat b { font-size: 18px; }
+details summary { cursor: pointer; color: var(--muted); margin-top: 8px; }
+.chart { overflow-x: auto; } .chart svg { max-width: 100%; height: auto; display:block; }
+.chart text { fill: var(--muted); font-size: 11px; }
+footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+@media print { .noprint { display:none !important; } body { background:#fff; } .card { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>qPCR 점검 · 3배엽 판정</h1>
+  <p class="lead">qPCR 장비의 결과 파일(QuantStudio·7500/StepOne의 Results 내보내기 .xls/.xlsx)을 올리면 ΔΔCt 배수 계산, 데이터 품질 점검, 3배엽(trilineage) 분화 판정을 해 줍니다. <b>파일은 이 브라우저 안에서만 처리하고 어디에도 보내지 않습니다.</b></p>
+
+  <div class="noprint">
+    <label class="drop" id="drop"><input type="file" id="file" accept=".xls,.xlsx" multiple hidden>
+      <b>결과 파일을 끌어 놓거나 눌러서 고르세요</b>
+      <span class="muted small">여러 파일을 한 번에 넣으면 시료 이름으로 합쳐 판정합니다 (예: ectoderm·mesoderm·endoderm 마커를 판별로 나눠 잰 경우)</span></label>
+    <div class="row" style="margin-top:10px">
+      <button id="demo">예시 데이터로 보기</button>
+      <button id="clear">모두 지우기</button>
+      <span style="flex:1"></span>
+      <button id="dlCsv" disabled>배수 표 CSV</button>
+      <button id="dlHtml" class="primary" disabled>리포트 내려받기</button>
+      <button id="print" disabled>인쇄 / PDF</button>
+    </div>
+  </div>
+
+  <div id="out"></div>
+
+  <details class="card small" open>
+    <summary><b>판정 규칙</b></summary>
+    <ul>
+      <li><b>기준 유전자</b>: GAPDH (바꿀 수 있음). 장비 내보내기의 ΔCt가 다른 유전자를 기준으로 계산돼 있으면 "장비 설정 오류"로 알리고 GAPDH 기준으로 다시 계산합니다.</li>
+      <li><b>반복(n=3)</b>: 반복 간 Ct 차이 1.0 이하 정상, 1.0~1.5 주의, 1.5 초과 신뢰 낮음. 1개만 Undetermined이면 나머지 반복 차이가 1.0(최대 1.5) 이하일 때 나머지 평균을 씁니다.</li>
+      <li><b>Ct 범위</b>: 35 이하 정상 · 35~40 발현 가능성은 있으나 매우 낮음 · 40 이상 검출 안 됨으로 보는 범위.</li>
+      <li><b>음성 대조</b>: Task가 NTC이거나 시료 이름이 NC·NTC·DW·water. 없으면 안내만 하고, 증폭됐는데 시료와 5 cycle 미만 차이면 오염 경고.</li>
+      <li><b>배수</b>: 반복별 ΔCt(같은 순서 well끼리) → 기준 시료의 ΔCt 평균을 빼 반복별 2<sup>−ΔΔCt</sup> → 평균 ± SD. 기준 시료는 이름에 iPSC가 든 시료를 자동으로 고르고, 바꿀 수 있습니다.</li>
+      <li><b>3배엽 판정</b> (시료 이름에 ECTO·MESO·ENDO가 들어 있을 때): 해당 배엽 마커 2개 이상이 10배 이상이면 분화 확인 · 10배 이상 1개 또는 2배 이상 2개면 경계 · 그 밖은 확인 안 됨.
+        <br>다른 배엽 마커: 10배 이상 주의, 50배 이상 이상. 계통이 갈라진 짝(ectoderm ↔ endoderm)은 2배 이상 주의, 10배 이상 이상(오염·시료 뒤바뀜 의심).
+        <br>예외: NESTIN·VIMENTIN은 경보에서 제외. endoderm에서 SOX17·FOXA2가 모두 10배 이상이고 BRACHYURY·BMP2가 함께 오르면 경보 대신 "Mesendoderm 경유 추정". mesoderm에서 GATA4 단독 상승은 경보에서 제외(SOX17 또는 FOXA2가 10배 이상 함께 오르면 경보).</li>
+      <li><b>패널</b>: Ectoderm PAX6·NESTIN·TUBB3(TUJ1)·SOX1·OTX2 / Mesoderm PDGFRA·BRACHYURY·SMA·VIMENTIN·BMP2 / Endoderm GATA4·SOX17·AFP·FOXA2·HNF4A.</li>
+    </ul>
+  </details>
+
+  <footer>
+    판정 규칙은 iPSC 연구 현장의 실험실 기준과 STEMCELL Technologies Trilineage 자료, TaqMan hPSC Scorecard 사례를 참고해 정했습니다. 연구용 보조 도구이며, 최종 판단은 연구자가 합니다.
+    · <a href="https://github.com/NATHANIELPARK/qpcr-assist">GitHub</a> · <span id="ver"></span>
+  </footer>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="engine.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+<script data-goatcounter="https://nathanielpark.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
