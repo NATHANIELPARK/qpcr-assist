@@ -1,7 +1,7 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.1.0";
+  const APP_VERSION = "0.1.1";
   const E = window.QEngine, $ = (s) => document.querySelector(s);
   const state = { plates: [] };            // {plate, opt:{ref, calibrator}, result}
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -134,7 +134,7 @@
   $("#demo").onclick = () => { state.plates = []; (window.QDEMO || []).forEach((d) => addPlate(E.parseRows(d.rows, d.name))); render(); };
   $("#clear").onclick = () => { state.plates = []; render(); };
   $("#dlCsv").onclick = () => save("qpcr_fold.csv", csv(), "text/csv");
-  $("#dlHtml").onclick = () => save(`qpcr_report_${new Date().toISOString().slice(0, 10)}.html`, report(), "text/html");
+  $("#dlHtml").onclick = () => save(`qpcr_report_${(() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })()}.html`, report(), "text/html");
   $("#print").onclick = () => { document.querySelectorAll("details").forEach((d) => (d.open = true)); window.print(); };
   $("#out").addEventListener("click", (e) => { const k = e.target.dataset.rm; if (k !== undefined) { state.plates.splice(+k, 1); render(); } });
   $("#out").addEventListener("change", (e) => {
