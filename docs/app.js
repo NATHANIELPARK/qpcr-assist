@@ -1,7 +1,7 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.1.1";
+  const APP_VERSION = "0.1.2";
   const E = window.QEngine, $ = (s) => document.querySelector(s);
   const state = { plates: [] };            // {plate, opt:{ref, calibrator}, result}
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -135,6 +135,26 @@
   $("#clear").onclick = () => { state.plates = []; render(); };
   $("#dlCsv").onclick = () => save("qpcr_fold.csv", csv(), "text/csv");
   $("#dlHtml").onclick = () => save(`qpcr_report_${(() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })()}.html`, report(), "text/html");
+  // ---------- 의견 보내기 (판정 개수·숫자와 적은 글만. 파일·시료 이름은 넣지 않는다) ----------
+  const FEEDBACK = { formUrl: "https://docs.google.com/forms/d/e/1FAIpQLSdimr_lyEyhXcFbP64QeKR0RFrb_3e5p4uhtYNCxvBsF4a3rw/viewform", entries: { summary: "entry.1893405636", comment: "entry.1725748936" } };
+  function feedbackText() {
+    const ok = state.plates.filter((p) => p.result), c = { error: 0, warn: 0, info: 0 };
+    ok.forEach((p) => p.result.flags.forEach((f) => c[f.level]++));
+    const lines = [`tool: qpcr-assist web ${APP_VERSION}`, `files: ${state.plates.length} (unreadable ${state.plates.filter((p) => p.error).length}) | flags: error ${c.error} warn ${c.warn} info ${c.info}`];
+    if (ok.length) { const J = E.judgeLineage(E.merge(ok.map((p) => p.result)));
+      if (J.length) lines.push("lineage: " + J.map((j) => `${j.lineage} ${j.verdict} [${j.markers.map(([t, f]) => `${t} x${fx(f)}`).join(", ")}]${j.alarms.length ? " alarms " + j.alarms.length : ""}`).join("; ")); }
+    lines.push(`comment: ${$("#fbCom").value.trim()}`);
+    return lines.join("\n").slice(0, 1800);
+  }
+  const fbSync = () => { $("#fbPreview").textContent = feedbackText(); $("#fbSend").disabled = !$("#fbOk").checked; };
+  $("#fbCom").oninput = fbSync; $("#fbOk").onchange = fbSync; $("#fbDet").ontoggle = fbSync;
+  $("#fbSend").closest(".card").addEventListener("pointerdown", fbSync, true);
+  $("#fbSend").onclick = () => {
+    if (!$("#fbOk").checked) return;
+    const p = new URLSearchParams({ usp: "pp_url" }); p.set(FEEDBACK.entries.summary, feedbackText());
+    if ($("#fbCom").value.trim()) p.set(FEEDBACK.entries.comment, $("#fbCom").value.trim());
+    window.open(FEEDBACK.formUrl + "?" + p.toString(), "_blank", "noopener");
+  };
   $("#print").onclick = () => { document.querySelectorAll("details").forEach((d) => (d.open = true)); window.print(); };
   $("#out").addEventListener("click", (e) => { const k = e.target.dataset.rm; if (k !== undefined) { state.plates.splice(+k, 1); render(); } });
   $("#out").addEventListener("change", (e) => {
