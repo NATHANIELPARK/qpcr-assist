@@ -1,6 +1,6 @@
 # qpcr-assist — qPCR 점검 · 3배엽 판정
 
-qPCR 장비의 결과 파일(QuantStudio·7500/StepOne의 Results 내보내기 `.xls`/`.xlsx`)을 올리면 아래 일을 브라우저 안에서 해 줍니다. **파일은 어디에도 보내지 않습니다.**
+qPCR 장비의 결과 파일(QuantStudio·7500/StepOne의 Results 내보내기 `.xls`/`.xlsx`, 또는 QuantStudio 3/5의 `.eds` 원본)을 올리면 아래 일을 브라우저 안에서 해 줍니다. **파일은 어디에도 보내지 않습니다.**
 
 - ΔΔCt 배수 계산 (평균 ± SD, 실험실 계산 시트와 같은 방식)
 - 데이터 품질 점검 (장비 분석 설정, 이름 입력, 반복, Ct 범위, 음성 대조)
@@ -73,3 +73,15 @@ iPSC 연구실에서 18개월 동안 쌓인 qPCR 결과 파일 36개를 다시 �
 ## 만든 사람
 
 Nathaniel Park (GitHub NATHANIELPARK) · jubranp@gmail.com · MIT License
+
+## EDS 원본 읽기 (v0.2.0)
+
+장비가 저장하는 `.eds` 파일을 엑셀로 내보내지 않고 바로 올릴 수 있습니다. `.eds`는 zip 묶음이고, 그 안의 `apldbio/sds/analysis_result.txt`(well별 Ct)와 `plate_setup.xml`(Task, 제외한 well), `analysis_protocol.xml`(장비에 설정된 기준 유전자)을 읽습니다.
+
+- 확인한 형식: QuantStudio 3/5 소프트웨어 1.5.2가 저장한 EDS(규격 1.3.2), 96-well, SYBR. 다른 장비·소프트웨어의 EDS는 확인하지 못했습니다. 읽지 못하면 엑셀로 내보내 달라는 안내가 나옵니다.
+- 검출 안 된 well은 EDS에 Ct가 사이클 수(예: 40.0)로 적혀 있어 Undetermined로 바꿉니다.
+- 장비에서 제외(Omit)한 well은 빼고 계산합니다.
+- EDS에는 **마지막으로 저장한 분석 값**이 들어 있습니다. 저장하지 않고 threshold를 바꿔 엑셀로 내보냈다면 두 파일의 Ct가 다릅니다.
+- 증폭 곡선·melt curve는 쓰지 않습니다.
+
+검증(2026-12-16): 같은 실행의 EDS와 엑셀 34쌍을 각각 넣어 비교했습니다. 31쌍은 well 수, Undetermined 수, 반복별 판정, 알림 문구, 배수(상대 오차 1e-4 이내), 3배엽 판정이 모두 같았습니다. 다른 3쌍은 읽기 문제가 아니라 두 파일의 분석 상태가 달랐습니다(1쌍은 분석 전에 내보낸 엑셀, 2쌍은 엑셀을 자동 threshold로, EDS를 0.5로 저장).

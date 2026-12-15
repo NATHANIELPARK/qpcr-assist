@@ -1,7 +1,7 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.1.3";
+  const APP_VERSION = "0.2.0";
   const E = window.QEngine, $ = (s) => document.querySelector(s);
   const state = { plates: [] };            // {plate, opt:{ref, calibrator}, result}
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -10,18 +10,9 @@
   $("#ver").textContent = "v" + APP_VERSION;
 
   // ---------- 파일 읽기 ----------
-  function readFile(f) {
-    return f.arrayBuffer().then((buf) => {
-      // 장비 파일에는 증폭 곡선 등 큰 시트가 여럿 있어 Results 시트만 읽는다 (없으면 첫 시트)
-      let wb = XLSX.read(buf, { type: "array", sheets: "Results" });
-      if (!wb.Sheets.Results) wb = XLSX.read(buf, { type: "array", sheets: 0 });
-      const sh = wb.Sheets.Results ? "Results" : wb.SheetNames.find((n) => wb.Sheets[n]);
-      return XLSX.utils.sheet_to_json(wb.Sheets[sh], { header: 1, raw: true, defval: null });
-    });
-  }
   async function addFiles(files) {
     for (const f of files) {
-      try { addPlate(E.parseRows(await readFile(f), f.name)); }
+      try { addPlate(E.parseFile(await f.arrayBuffer(), f.name, XLSX)); }
       catch (e) { state.plates.push({ error: `${f.name}: ${e.message}` }); }
     }
     render();

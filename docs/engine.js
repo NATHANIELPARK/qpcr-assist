@@ -42,6 +42,59 @@
     return { file: fileName, wells, notes, hasInstDct: wells.some((w) => Number.isFinite(w.instDct)) };
   }
 
+  // ---------- 읽기: 장비 원본 EDS (QuantStudio 3/5 소프트웨어 1.x 형식에서 확인) ----------
+  // EDS는 zip 묶음이고 well별 Ct가 apldbio/sds/analysis_result.txt 에 탭 구분으로 들어 있다.
+  // get(이름 끝) → 그 파일의 글 또는 null. 검출 안 된 well은 Ct가 사이클 수(예: 40.0)로 적혀 있어 Undetermined로 바꾼다.
+  const EDS_HELP = "이 EDS 파일은 읽지 못했습니다. 장비 소프트웨어에서 Results를 Excel(.xls/.xlsx)로 내보내 올려 주세요";
+  function parseEds(get, fileName) {
+    const txt = get("apldbio/sds/analysis_result.txt");
+    if (!txt) throw new Error(EDS_HELP + " (분석 결과가 들어 있지 않거나 다른 형식의 EDS)");
+    const L = txt.split(/\r?\n/), hi = L.findIndex((l) => /^Well\t/.test(l));
+    if (hi < 0) throw new Error(EDS_HELP);
+    const H = L[hi].split("\t"), c = (n) => H.indexOf(n), cS = c("Sample Name"), cT = c("Detector"), cCt = c("Ct"), cTask = c("Task");
+    if (cS < 0 || cT < 0 || cCt < 0) throw new Error(EDS_HELP);
+    const setup = get("apldbio/sds/plate_setup.xml") || "", cols = +(setup.match(/<Columns>(\d+)<\/Columns>/) || [])[1] || 0;
+    const omit = new Set(), task = new Map();
+    for (const m of setup.matchAll(/<Well>\s*<Index>(\d+)<\/Index>\s*<IsOmit>true<\/IsOmit>/g)) omit.add(+m[1]);
+    for (const fv of setup.split("<FeatureValue>").slice(1)) {
+      const ix = (fv.match(/<Index>(\d+)<\/Index>/) || [])[1];
+      for (const m of fv.matchAll(/<Task>([^<]*)<\/Task>[\s\S]*?<Name>([^<]*)<\/Name>/g)) task.set(ix + "\u0000" + m[2].trim(), m[1].trim());
+    }
+    const data = [];
+    for (let i = hi + 1; i < L.length; i++) {
+      if (!/^\d+\t/.test(L[i])) continue;
+      const r = L[i].split("\t"), rn = /^Rn values\t/.test(L[i + 1] || "") ? L[i + 1].split("\t").length - 1 : 0;
+      data.push({ ix: +r[0], sample: S(r[cS]), target: S(r[cT]), task: S(r[cTask]), ct: num(r[cCt]), cycles: rn });
+    }
+    const nCol = cols || (data.some((d) => d.ix > 95) ? 24 : 12);
+    const rows = [["Well Position", "Sample Name", "Target Name", "Task", "CT"]];
+    let nOmit = 0;
+    for (const d of data) {
+      if (omit.has(d.ix)) { if (d.sample && d.target) nOmit++; continue; }
+      const t = task.get(d.ix + "\u0000" + d.target) || (/^target$/i.test(d.task) ? "UNKNOWN" : d.task);
+      const und = !Number.isFinite(d.ct) || (d.cycles > 0 && d.ct >= d.cycles);
+      rows.push([String.fromCharCode(65 + Math.floor(d.ix / nCol)) + (d.ix % nCol + 1), d.sample, d.target, t, und ? "Undetermined" : d.ct]);
+    }
+    if (rows.length < 2) throw new Error(EDS_HELP + " (well 정보가 없음)");
+    const plate = parseRows(rows, fileName);
+    const ec = (get("apldbio/sds/analysis_protocol.xml") || "").match(/<Name>EndogenousControl<\/Name>\s*<JaxbValueItem[^>]*>\s*<StringValue>([^<]+)</);
+    if (ec) plate.instRefName = ec[1].trim();
+    if (nOmit) plate.notes.push({ level: "info", text: `장비에서 제외(Omit)한 well ${nOmit}개는 빼고 계산했습니다.` });
+    return plate;
+  }
+  // 파일 하나(ArrayBuffer) → 표준 표. EDS는 zip을 풀고, 엑셀은 Results 시트만 읽는다(증폭 곡선 등 큰 시트는 건너뜀).
+  function parseFile(buf, fileName, X) {
+    if (/\.eds$/i.test(fileName)) {
+      let z; try { z = X.CFB.read(new Uint8Array(buf), { type: "array" }); } catch (e) { throw new Error(EDS_HELP); }
+      const dec = new TextDecoder("utf-8");
+      return parseEds((name) => { const i = z.FullPaths.findIndex((p) => p.endsWith(name)); return i < 0 || !z.FileIndex[i].content ? null : dec.decode(Uint8Array.from(z.FileIndex[i].content)); }, fileName);
+    }
+    let wb = X.read(buf, { type: "array", sheets: "Results" });
+    if (!wb.Sheets.Results) wb = X.read(buf, { type: "array", sheets: 0 });
+    const sh = wb.Sheets.Results ? "Results" : wb.SheetNames.find((n) => wb.Sheets[n]);
+    return parseRows(X.utils.sheet_to_json(wb.Sheets[sh], { header: 1, raw: true, defval: null }), fileName);
+  }
+
   // ---------- 반복 처리 ----------
   const R = { agree: 1.0, agreeMax: 1.5, ctLow: 35, ctMax: 40, sdMax: 0.5, ntcGap: 5 };
   function replicate(cts) {
@@ -96,6 +149,10 @@
         }
         if (ok && n) { instRef = t; break; }
       }
+    } else if (plate.instRefName) {                                  // EDS: 장비 분석 설정에 적힌 기준 유전자 (판에 있는 경우만)
+      instRef = [...new Set(U.map((w) => w.target))].find((t) => t.toUpperCase() === plate.instRefName.toUpperCase()) || null;
+    }
+    {
       if (instRef && instRef.toUpperCase() !== ref.toUpperCase()) flags.unshift({ sample: "-", target: instRef, level: "warn", text: `장비 분석의 기준 유전자가 ${instRef}로 설정돼 있습니다 (매뉴얼 기준 ${ref}). 장비 값 대신 ${ref} 기준으로 다시 계산했습니다.` });
     }
     // 배수: 실험실 시트 방식 (반복별 짝)
@@ -167,5 +224,5 @@
     return [...m.values()].map((a) => ({ sample: normName(a[0].sample), target: a[0].target.toUpperCase(), fold: mean(a.map((x) => x.fold).filter(Number.isFinite)), n: a.length }));
   }
 
-  root.QEngine = { parseRows, analyzePlate, judgeLineage, merge, VERDICT, PANEL, R, lineageOf, guessLineage, HK };
+  root.QEngine = { parseRows, parseEds, parseFile, analyzePlate, judgeLineage, merge, VERDICT, PANEL, R, lineageOf, guessLineage, HK };
 })(typeof window !== "undefined" ? window : globalThis);

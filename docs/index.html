@@ -47,10 +47,10 @@ footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
 <body>
 <main>
   <h1>qPCR 점검 · 3배엽 판정</h1>
-  <p class="lead">qPCR 장비의 결과 파일(QuantStudio·7500/StepOne의 Results 내보내기 .xls/.xlsx)을 올리면 ΔΔCt 배수 계산, 데이터 품질 점검, 3배엽(trilineage) 분화 판정을 해 줍니다. <b>파일은 이 브라우저 안에서만 처리하고 어디에도 보내지 않습니다.</b> 의견은 직접 '의견 보내기'를 누를 때만, 숫자와 글만 전송됩니다.</p>
+  <p class="lead">qPCR 장비의 결과 파일(QuantStudio·7500/StepOne의 Results 내보내기 .xls/.xlsx, 또는 QuantStudio 3/5의 .eds 원본)을 올리면 ΔΔCt 배수 계산, 데이터 품질 점검, 3배엽(trilineage) 분화 판정을 해 줍니다. <b>파일은 이 브라우저 안에서만 처리하고 어디에도 보내지 않습니다.</b> 의견은 직접 '의견 보내기'를 누를 때만, 숫자와 글만 전송됩니다.</p>
 
   <div class="noprint">
-    <label class="drop" id="drop"><input type="file" id="file" accept=".xls,.xlsx" multiple hidden>
+    <label class="drop" id="drop"><input type="file" id="file" accept=".xls,.xlsx,.eds" multiple hidden>
       <b>결과 파일을 끌어 놓거나 눌러서 고르세요</b>
       <span class="muted small">여러 파일을 한 번에 넣으면 시료 이름으로 합쳐 판정합니다 (예: ectoderm·mesoderm·endoderm 마커를 판별로 나눠 잰 경우)</span></label>
     <div class="row" style="margin-top:10px">
