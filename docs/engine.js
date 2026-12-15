@@ -126,7 +126,7 @@
   const PANEL = { ectoderm: ["PAX6", "NESTIN", "TUBB3", "TUJ1", "SOX1", "OTX2"], mesoderm: ["PDGFRA", "BRACHYURY", "TBXT", "T", "SMA", "ACTA2", "VIMENTIN", "BMP2"], endoderm: ["GATA4", "SOX17", "AFP", "FOXA2", "HNF4A"] };
   const SHARED = new Set(["NESTIN", "VIMENTIN"]), MESENDO = new Set(["BRACHYURY", "TBXT", "T", "BMP2", "MIXL1"]);
   const ON = 10, WEAK = 2, OFF = { default: [10, 50], separated: [2, 10] };
-  const KO = { ectoderm: "Ectoderm", mesoderm: "Mesoderm", endoderm: "Endoderm" };
+  const KO = { ectoderm: "외배엽 마커", mesoderm: "중배엽 마커", endoderm: "내배엽 마커" };
   const lineageOf = (t) => { t = t.toUpperCase(); for (const k in PANEL) if (PANEL[k].includes(t)) return k; return null; };
   const guessLineage = (s) => { s = s.toUpperCase(); return s.includes("ECTO") ? "ectoderm" : s.includes("MESO") ? "mesoderm" : s.includes("ENDO") ? "endoderm" : null; };
   function judgeLineage(rows) {           // rows: {sample, target, fold} — 여러 판을 합친 값
@@ -150,8 +150,8 @@
         if (SHARED.has(t) || (deOk && MESENDO.has(t)) || (gata4Alone && t === "GATA4")) continue;
         const sep = new Set([exp, lin]).has("ectoderm") && new Set([exp, lin]).has("endoderm");
         const [w, b] = sep ? OFF.separated : OFF.default;
-        if (f >= b) alarms.push({ level: "bad", text: `${t} (${KO[lin]}) ×${f.toFixed(0)} 이상` + (sep ? " — 계통이 갈라진 배엽 마커, 오염·시료 뒤바뀜 의심" : "") });
-        else if (f >= w) alarms.push({ level: "warn", text: `${t} (${KO[lin]}) ×${f.toFixed(f < 10 ? 1 : 0)} 주의` });
+        if (f >= b) alarms.push({ level: "bad", text: `${t} (${KO[lin]}) ×${f.toFixed(0)}` + (sep ? " — 발생 계통이 다른 배엽의 마커가 높음. 오염·시료 뒤바뀜 의심" : " — 높음") });
+        else if (f >= w) alarms.push({ level: "warn", text: `${t} (${KO[lin]}) ×${f.toFixed(f < 10 ? 1 : 0)} — 주의` });
       }
       out.push({ sample, lineage: exp, verdict, markers: mine, alarms, notes });
     }
