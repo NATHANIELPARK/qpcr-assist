@@ -60,12 +60,22 @@ footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
 .chart.anim .err { animation: fade .3s ease-out both; animation-delay: calc(.5s + var(--i) * 45ms); }
 @media (prefers-reduced-motion: reduce) { .chart.anim * { animation: none !important; } .chart.anim .ln { stroke-dasharray: none; } }
 @media print { .chart.anim * { animation: none !important; } .chart.anim .ln { stroke-dasharray: none; } }
+
+/* 도움말·의견 보내기는 버튼 뒤로 */
+.top { display: flex; align-items: flex-start; gap: 4px; flex-wrap: wrap; } .top > :first-child { margin-right: auto; }
+.top button.txt { border: none; background: none; text-decoration: underline; text-underline-offset: 3px; padding: 4px 8px; }
+dialog.sheet { border: 1px solid var(--ink); border-radius: 0; background: var(--bg); color: var(--ink); padding: 22px 26px; width: min(640px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 48px); }
+dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
+dialog.sheet .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; } dialog.sheet .head h2 { margin: 0; font-size: 16px; }
+dialog.sheet p, dialog.sheet li { font-size: 14.5px; line-height: 1.7; max-width: 64ch; } dialog.sheet ul { margin: 4px 0; padding-left: 18px; } dialog.sheet li { margin: 4px 0; }
+dialog.sheet textarea { width: 100%; font: inherit; }
+.printonly { display: none; } @media print { .printonly { display: block; } dialog.sheet { display: none !important; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>qPCR 점검 · 3배엽 판정</h1>
-  <p class="lead">qPCR 장비의 결과 파일(QuantStudio·7500/StepOne의 Results 내보내기 .xls/.xlsx, 또는 QuantStudio 3/5의 .eds 원본)을 올리면 ΔΔCt 배수 계산, 데이터 품질 점검, 3배엽(trilineage) 분화 판정을 해 줍니다. <b>파일은 이 브라우저 안에서만 처리하고 어디에도 보내지 않습니다.</b> 의견은 직접 '의견 보내기'를 누를 때만, 숫자와 글만 전송됩니다.</p>
+  <div class="top"><h1>qPCR 점검 · 3배엽 판정</h1><button id="helpBtn" class="txt noprint" type="button">도움말</button><button id="fbBtn" class="txt noprint" type="button">의견 보내기</button></div>
+  <p class="lead">파일은 이 브라우저 안에서만 처리하고 어디에도 보내지 않습니다.</p>
 
   <div class="noprint">
     <label class="drop" id="drop"><input type="file" id="file" accept=".xls,.xlsx,.eds" multiple hidden>
@@ -83,19 +93,18 @@ footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
 
   <div id="out"></div>
 
-  <div class="card noprint">
-    <b>의견 보내기</b>
-    <p class="small muted" style="margin:4px 0 8px">판정이 실제와 달랐거나 읽지 못한 파일이 있으면 알려 주세요. <b>판정 결과의 개수·숫자와 아래에 적은 글만</b> 보냅니다. 파일, 파일 이름, 시료 이름은 보내지 않습니다.</p>
-    <textarea id="fbCom" rows="3" style="width:100%;font:inherit" placeholder="예: endoderm 시료가 '경계'로 나왔는데 실제로는 분화가 잘 된 시료입니다"></textarea>
-    <details class="small" id="fbDet"><summary>보낼 내용 미리 보기</summary><pre id="fbPreview" style="white-space:pre-wrap;word-break:break-word;font-size:12px;margin:6px 0 0"></pre></details>
-    <label class="small" style="display:block;margin:8px 0"><input type="checkbox" id="fbOk"> 위 내용을 개발자에게 보내는 데 동의합니다.</label>
-    <button id="fbSend" class="primary" disabled>의견 보내기</button>
-    <span class="small muted">누르면 내용이 채워진 설문이 새 창으로 열리고, 거기서 '제출'을 눌러야 전송됩니다.</span>
-  </div>
+  <div id="printRules" class="printonly small"></div>
 
-  <details class="card small" open>
-    <summary><b>판정 규칙</b></summary>
-    <ul>
+  <footer>
+    판정 규칙은 iPSC 연구 현장의 실험실 기준과 STEMCELL Technologies Trilineage 자료, TaqMan hPSC Scorecard 사례를 참고해 정했습니다. 연구용 보조 도구이며, 최종 판단은 연구자가 합니다.
+    · <a href="https://github.com/NATHANIELPARK/qpcr-assist">GitHub</a> · <span id="ver"></span>
+  </footer>
+</main>
+<dialog id="helpDlg" class="sheet">
+  <div class="head"><h2>도움말</h2><button class="txt" data-close type="button" style="border:none;background:none;text-decoration:underline">닫기</button></div>
+  <p>qPCR 장비의 결과 파일(QuantStudio·7500/StepOne의 Results 내보내기 .xls/.xlsx, 또는 QuantStudio 3/5의 .eds 원본)을 올리면 ΔΔCt 배수 계산, 데이터 품질 점검, 3배엽(trilineage) 분화 판정을 합니다. .eds에는 마지막으로 저장한 분석 값이 들어 있습니다.</p>
+  <h3 style="margin:18px 0 4px;font-size:13px;color:var(--muted)">판정 규칙</h3>
+  <div id="rules"><ul>
       <li><b>기준 유전자</b>: GAPDH (바꿀 수 있음). 장비 내보내기의 ΔCt가 다른 유전자를 기준으로 계산돼 있으면 "장비 설정 오류"로 알리고 GAPDH 기준으로 다시 계산합니다.</li>
       <li><b>반복(n=3)</b>: 반복 간 Ct 차이 1.0 이하 정상, 1.0~1.5 주의, 1.5 초과 신뢰 낮음. 1개만 Undetermined이면 나머지 반복 차이가 1.0(최대 1.5) 이하일 때 나머지 평균을 씁니다.</li>
       <li><b>Ct 범위</b>: 35 이하 정상 · 35~40 발현 가능성은 있으나 매우 낮음 · 40 이상 검출 안 됨으로 보는 범위.</li>
@@ -105,14 +114,17 @@ footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
         <br>다른 배엽 마커: 10배 이상 주의, 50배 이상 이상. 계통이 갈라진 짝(ectoderm ↔ endoderm)은 2배 이상 주의, 10배 이상 이상(오염·시료 뒤바뀜 의심).
         <br>예외: NESTIN·VIMENTIN은 경보에서 제외. endoderm에서 SOX17·FOXA2가 모두 10배 이상이고 BRACHYURY·BMP2가 함께 오르면 경보 대신 "Mesendoderm 경유 추정". mesoderm에서 GATA4 단독 상승은 경보에서 제외(SOX17 또는 FOXA2가 10배 이상 함께 오르면 경보).</li>
       <li><b>패널</b>: Ectoderm PAX6·NESTIN·TUBB3(TUJ1)·SOX1·OTX2 / Mesoderm PDGFRA·BRACHYURY·SMA·VIMENTIN·BMP2 / Endoderm GATA4·SOX17·AFP·FOXA2·HNF4A.</li>
-    </ul>
-  </details>
-
-  <footer>
-    판정 규칙은 iPSC 연구 현장의 실험실 기준과 STEMCELL Technologies Trilineage 자료, TaqMan hPSC Scorecard 사례를 참고해 정했습니다. 연구용 보조 도구이며, 최종 판단은 연구자가 합니다.
-    · <a href="https://github.com/NATHANIELPARK/qpcr-assist">GitHub</a> · <span id="ver"></span>
-  </footer>
-</main>
+    </ul></div>
+</dialog>
+<dialog id="fbDlg" class="sheet">
+  <div class="head"><h2>의견 보내기</h2><button data-close type="button" style="border:none;background:none;text-decoration:underline">닫기</button></div>
+  <p class="small muted" style="margin:4px 0 8px">판정이 실제와 달랐거나 읽지 못한 파일이 있으면 알려 주세요. <b>판정 결과의 개수·숫자와 아래에 적은 글만</b> 보냅니다. 파일, 파일 이름, 시료 이름은 보내지 않습니다.</p>
+    <textarea id="fbCom" rows="3" style="width:100%;font:inherit" placeholder="예: endoderm 시료가 '경계'로 나왔는데 실제로는 분화가 잘 된 시료입니다"></textarea>
+    <details class="small" id="fbDet"><summary>보낼 내용 미리 보기</summary><pre id="fbPreview" style="white-space:pre-wrap;word-break:break-word;font-size:12px;margin:6px 0 0"></pre></details>
+    <label class="small" style="display:block;margin:8px 0"><input type="checkbox" id="fbOk"> 위 내용을 개발자에게 보내는 데 동의합니다.</label>
+    <button id="fbSend" class="primary" disabled>의견 보내기</button>
+    <span class="small muted">누르면 내용이 채워진 설문이 새 창으로 열리고, 거기서 '제출'을 눌러야 전송됩니다.</span>
+</dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="engine.js"></script>
 <script src="demo.js"></script>

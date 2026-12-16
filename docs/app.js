@@ -1,7 +1,7 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.3.0";
+  const APP_VERSION = "0.3.1";
   const E = window.QEngine, $ = (s) => document.querySelector(s);
   const state = { plates: [] };            // {plate, opt:{ref, calibrator}, result}
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -113,7 +113,7 @@
   function save(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
   function report() {
     const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n"), when = new Date().toLocaleString("ko-KR");
-    const rules = document.querySelector("details.card").outerHTML.replace("<details", "<details open");
+    const rules = `<div class="card small"><h3>판정 규칙</h3>${$("#rules").innerHTML}</div>`;
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>qPCR 점검 리포트</title><style>${css}</style></head><body><main>
       <h1>qPCR 점검 리포트</h1><p class="lead">만든 시각 ${esc(when)} · 도구 v${APP_VERSION} · 파일 ${state.plates.map((p) => esc(p.plate ? p.plate.file : p.error)).join(", ")}</p>
       ${$("#out").innerHTML.replace(/<select[\s\S]*?<\/select>/g, "").replace(/<button[\s\S]*?<\/button>/g, "")}${rules}</main></body></html>`;
@@ -142,14 +142,19 @@
   }
   const fbSync = () => { $("#fbPreview").textContent = feedbackText(); $("#fbSend").disabled = !$("#fbOk").checked; };
   $("#fbCom").oninput = fbSync; $("#fbOk").onchange = fbSync; $("#fbDet").ontoggle = fbSync;
-  $("#fbSend").closest(".card").addEventListener("pointerdown", fbSync, true);
+  $("#fbDlg").addEventListener("pointerdown", fbSync, true);
+  // 도움말·의견 보내기 대화창
+  const openDlg = (id) => { const d = document.querySelector(id); if (d.showModal) d.showModal(); else d.setAttribute("open", ""); };
+  document.querySelectorAll("dialog.sheet").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close ? d.close() : d.removeAttribute("open"); }));
+  $("#helpBtn").onclick = () => openDlg("#helpDlg");
+  $("#fbBtn").onclick = () => { fbSync(); openDlg("#fbDlg"); };
   $("#fbSend").onclick = () => {
     if (!$("#fbOk").checked) return;
     const p = new URLSearchParams({ usp: "pp_url" }); p.set(FEEDBACK.entries.summary, feedbackText());
     if ($("#fbCom").value.trim()) p.set(FEEDBACK.entries.comment, $("#fbCom").value.trim());
     window.open(FEEDBACK.formUrl + "?" + p.toString(), "_blank", "noopener");
   };
-  $("#print").onclick = () => { document.querySelectorAll("details").forEach((d) => (d.open = true)); window.print(); };
+  $("#print").onclick = () => { document.querySelectorAll("details").forEach((d) => (d.open = true)); $("#printRules").innerHTML = "<b>판정 규칙</b>" + $("#rules").innerHTML; window.print(); };
   $("#out").addEventListener("click", (e) => { const k = e.target.dataset.rm; if (k !== undefined) { state.plates.splice(+k, 1); render(); } });
   $("#out").addEventListener("change", (e) => {
     const t = e.target, k = t.dataset.ref ?? t.dataset.cal; if (k === undefined) return;
