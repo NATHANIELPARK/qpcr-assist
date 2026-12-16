@@ -1,7 +1,7 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.2.0";
+  const APP_VERSION = "0.3.0";
   const E = window.QEngine, $ = (s) => document.querySelector(s);
   const state = { plates: [] };            // {plate, opt:{ref, calibrator}, result}
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -20,6 +20,7 @@
   function addPlate(plate) { const p = { plate, opt: { ref: "GAPDH", calibrator: null } }; p.result = E.analyzePlate(plate, p.opt); p.opt.calibrator = p.result.calibrator; state.plates.push(p); }
 
   // ---------- 그래프: 판 하나의 마커별 배수 (로그 축) ----------
+  const seen = new Set();
   function chart(res) {
     const rows = res.fold.filter((r) => Number.isFinite(r.fold) && r.sample !== res.calibrator);
     if (!rows.length) return "";
@@ -28,23 +29,25 @@
     const vals = rows.flatMap((r) => [r.fold, r.fold + (r.foldSD || 0), r.fold - (r.foldSD || 0)]).filter((v) => v > 0);
     const lo = Math.min(0, Math.floor(Math.log10(Math.min(...vals)))), hi = Math.max(1, Math.ceil(Math.log10(Math.max(...vals))));
     const y = (v) => top + ih - ((Math.log10(Math.max(v, 10 ** lo)) - lo) / (hi - lo)) * ih;
-    const pal = ["#2f6f5e", "#c07a2b", "#5b6fb0", "#a04f7d", "#6c8a2e", "#3d8fa8", "#8a5a3c", "#7b6bb8"];
+    const pal = ["var(--ink)", "#b0853f", "#5f8496", "#a8a59b", "#96606e", "#74895a", "#6a6a94", "#c9a58a"];   // 시료 구분용. 첫 시료만 진하게
     let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="마커별 배수">`;
     for (let e = lo; e <= hi; e++) s += `<line x1="${L}" x2="${W - 8}" y1="${y(10 ** e)}" y2="${y(10 ** e)}" stroke="currentColor" opacity="${e === 0 ? .45 : .12}"/><text x="${L - 6}" y="${y(10 ** e) + 4}" text-anchor="end">${Math.abs(e) <= 3 ? (10 ** e).toLocaleString() : "10^" + e}</text>`;
-    let x = L + 14; const gw = samples.length * 18;
+    let x = L + 14, bi = 0; const gw = samples.length * 18;
     targets.forEach((t) => {
       samples.forEach((smp, i) => {
         const r = rows.find((q) => q.target === t && q.sample === smp); if (!r) return;
         const xx = x + i * 18, y0 = y(1), y1 = y(r.fold);
-        s += `<rect x="${xx}" y="${Math.min(y0, y1)}" width="14" height="${Math.max(1, Math.abs(y0 - y1))}" fill="${pal[i % pal.length]}"><title>${esc(smp)} · ${esc(t)}: ×${fx(r.fold)}${Number.isFinite(r.foldSD) ? " ± " + fx(r.foldSD) : ""}</title></rect>`;
-        if (Number.isFinite(r.foldSD) && r.foldSD > 0) { const a = y(r.fold + r.foldSD), b = y(Math.max(r.fold - r.foldSD, 10 ** lo)); s += `<line x1="${xx + 7}" x2="${xx + 7}" y1="${a}" y2="${b}" stroke="currentColor" opacity=".7"/>`; }
+        const k = bi++;
+        s += `<rect class="bar ${y1 > y0 ? "dn" : ""}" style="--i:${k}" x="${xx}" y="${Math.min(y0, y1)}" width="14" height="${Math.max(1, Math.abs(y0 - y1))}" fill="${pal[i % pal.length]}"><title>${esc(smp)} · ${esc(t)}: ×${fx(r.fold)}${Number.isFinite(r.foldSD) ? " ± " + fx(r.foldSD) : ""}</title></rect>`;
+        if (Number.isFinite(r.foldSD) && r.foldSD > 0) { const a = y(r.fold + r.foldSD), b = y(Math.max(r.fold - r.foldSD, 10 ** lo)); s += `<line class="err" style="--i:${k}" x1="${xx + 7}" x2="${xx + 7}" y1="${a}" y2="${b}" stroke="currentColor" opacity=".7"/>`; }
       });
       s += `<text x="${x + gw / 2 - 2}" y="${H - B + 16}" text-anchor="middle">${esc(t)}</text>`;
       x += gw + 26;
     });
     s += `<text x="12" y="${top + ih / 2}" transform="rotate(-90 12 ${top + ih / 2})" text-anchor="middle">기준 시료 대비 배수 (로그)</text></svg>`;
-    const legend = samples.map((smp, i) => `<span class="small" style="margin-right:12px"><span style="display:inline-block;width:10px;height:10px;background:${pal[i % pal.length]};border-radius:2px"></span> ${esc(smp)}</span>`).join("");
-    return `<div class="chart" style="color:var(--muted)">${s}</div><div>${legend}</div>`;
+    const legend = samples.map((smp, i) => `<span class="small" style="margin-right:12px"><span style="display:inline-block;width:10px;height:10px;background:${pal[i % pal.length]};"></span> ${esc(smp)}</span>`).join("");
+    const sig = JSON.stringify(rows.map((r) => [r.sample, r.target, +r.fold.toPrecision(4)])), fresh = !seen.has(sig); seen.add(sig);   // 같은 값의 차트는 다시 움직이지 않음
+    return `<div class="chart ${fresh ? "anim" : ""}" style="color:var(--muted)">${s}</div><div>${legend}</div>`;
   }
 
   // ---------- 판 하나 카드 ----------
