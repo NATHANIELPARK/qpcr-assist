@@ -6,12 +6,18 @@
 <title>qPCR 점검 · 3배엽 판정</title>
 <meta name="description" content="qPCR 장비 결과 파일을 올리면 ΔΔCt 계산, 품질 점검, 3배엽 분화 판정을 브라우저 안에서 해 줍니다. 파일은 어디에도 보내지 않습니다.">
 <style>
+/* 글꼴: 숫자와 영문은 IBM Plex(저장소에 넣은 파일, 외부 요청 없음), 한글은 기기 글꼴 */
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url(fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url(fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
 :root { --bg:#fbfaf6; --card:#fbfaf6; --ink:#171715; --muted:#62615b; --line:#dcd9d0; --fill:#efede6; --accent:#171715; --accent-soft:#efede6;
   --ok:#1a7a48; --ok-bg:transparent; --warn:#a85a00; --warn-bg:transparent; --bad:#bd2a1f; --bad-bg:transparent; --info:#62615b; --info-bg:transparent; }
 @media (prefers-color-scheme: dark) { :root { --bg:#151514; --card:#151514; --ink:#eceae4; --muted:#a09e96; --line:#33322e; --fill:#22211f; --accent:#eceae4; --accent-soft:#22211f;
   --ok:#74cf9c; --warn:#eeb05a; --bad:#f39389; --info:#a09e96; } }
 * { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--ink); font-variant-numeric: tabular-nums; font:15px/1.55 system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+body { margin:0; background:var(--bg); color:var(--ink); font-variant-numeric: tabular-nums; font:15px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
 main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
 h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: -.01em; } h2 { font-size: 16px; margin: 34px 0 10px; } h3 { font-size: 15px; margin: 0 0 6px; }
 a { color: var(--ink); text-underline-offset: 3px; }
@@ -75,6 +81,7 @@ dialog.sheet textarea { width: 100%; font: inherit; }
 input.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); border: 0; padding: 0; }
 .drop:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (pointer: coarse) { button, select, input:not([type=checkbox]):not([type=radio]):not(.vh), summary { min-height: 44px; } summary { display: flex; align-items: center; } input[type=checkbox], input[type=radio] { width: 20px; height: 20px; } }
+td.num, th.num, .chart text, .bars .v, .bars .scale { font-family: "IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace; }
 </style>
 </head>
 <body>
