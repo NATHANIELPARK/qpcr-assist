@@ -1,7 +1,7 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.4.0";
+  const APP_VERSION = "0.4.1";
   const E = window.QEngine, $ = (s) => document.querySelector(s);
   const state = { plates: [], open: new Set(), lit: new Map() };   // {plate, opt:{ref, calibrator}, result} · open: 펼친 근거 · lit: 논문 검색 결과
   const V = window.QEvidence;
@@ -85,8 +85,8 @@
     const L = state.lit.get(key); if (!L) return "";
     if (L.loading) return `<p class="muted small" role="status">찾는 중…</p>`;
     if (L.error) return `<p class="small" role="status">논문 검색에 연결하지 못했습니다 (${esc(L.error)}). 잠시 뒤 다시 눌러 주세요.</p>`;
-    const grp = (title, q, items) => `<h4>${title}</h4>${items.length ? `<ol class="lit">${items.map((x) => `<li><a href="https://europepmc.org/article/MED/${esc(x.pmid)}" target="_blank" rel="noopener">${esc(x.title)}</a><div class="muted">${esc(x.authors.split(",").slice(0, 3).join(",") + (x.authors.split(",").length > 3 ? " 외" : ""))} · ${esc(x.journal)} ${esc(x.year)} · 인용 ${x.cited}회</div></li>`).join("")}</ol>` : `<p class="muted small">찾은 논문이 없습니다.</p>`}<p class="muted q">검색식: ${esc(q)}</p>`;
-    return L.groups.map((g) => grp(g.title, g.q, g.items)).join("") + `<p class="muted small">Europe PMC의 관련도 순 결과입니다. 이 시료의 판정을 뒷받침한다는 뜻이 아니라 같은 마커와 배엽을 다룬 논문 목록입니다.</p>`;
+    const grp = (title, q, items) => `<h4>${title}</h4>${items.length ? `<ol class="lit">${items.map((x) => `<li><a href="https://pubmed.ncbi.nlm.nih.gov/${esc(x.pmid)}/" target="_blank" rel="noopener">${esc(x.title)}</a><div class="muted">${[x.authors && x.authors.split(",").slice(0, 3).join(",") + (x.authors.split(",").length > 3 ? " 외" : ""), `${x.journal} ${x.year}`.trim(), x.cited == null ? "" : `인용 ${x.cited}회`].filter(Boolean).map(esc).join(" · ")}</div></li>`).join("")}</ol>` : `<p class="muted small">찾은 논문이 없습니다.</p>`}<p class="muted q">검색식: ${esc(q)}</p>`;
+    return L.groups.map((g) => grp(g.title, g.q, g.items)).join("") + `<p class="muted small">PubMed의 관련도 순 결과입니다. 이 시료의 판정을 뒷받침한다는 뜻이 아니라 같은 마커와 배엽을 다룬 논문 목록입니다.</p>`;
   }
   function evidence(j) {
     const key = j.sample + "|" + j.lineage, R = V.RULES;
@@ -95,7 +95,7 @@
     return `<details class="evid" data-ev="${esc(key)}"${state.open.has(key) ? " open" : ""}><summary>근거</summary>
       <h4>적용한 규칙</h4><ul>${rules.map((r) => `<li>${esc(r.text)}${cites(r.refs)}</li>`).join("")}</ul>
       <h4>마커</h4><ul>${ms.map((t) => `<li><b>${esc(t)}</b> ${esc(V.MARKERS[t].role)}${cites(V.MARKERS[t].refs)}</li>`).join("")}</ul>
-      <p class="noprint"><button type="button" data-lit="${esc(key)}">비슷한 조건의 논문 찾기</button> <span class="muted small">누르면 마커 이름과 배엽 이름만 공개 논문 데이터베이스(Europe PMC)로 보냅니다. 파일, 시료 이름, 숫자는 보내지 않습니다.</span></p>
+      <p class="noprint"><button type="button" data-lit="${esc(key)}">비슷한 조건의 논문 찾기</button> <span class="muted small">누르면 마커 이름과 배엽 이름만 공개 논문 데이터베이스(PubMed)로 보냅니다. 파일, 시료 이름, 숫자는 보내지 않습니다.</span></p>
       <div class="litout">${litBlock(key)}</div></details>`;
   }
   async function findLit(key) {
@@ -105,6 +105,7 @@
     try {
       const groups = [];
       if (q1) groups.push({ title: "해당 배엽 마커를 다룬 논문", q: q1, items: await V.search(q1, 5) });
+      if (q1 && q2) await new Promise((r) => setTimeout(r, 500));
       if (q2) groups.push({ title: "함께 오른 다른 배엽 마커를 다룬 논문", q: q2, items: await V.search(q2, 5) });
       state.lit.set(key, { groups });
     } catch (e) { state.lit.set(key, { error: e.message || "오류" }); }

@@ -1,6 +1,6 @@
 // evidence.js — 판정 근거 사전(A)과 공개 논문 검색(B)
 // A: 문헌은 PubMed에서 서지를 확인한 것만 넣는다. 배수 기준값(2·10·50배)은 문헌 값이 아니라 이 도구의 실무 기준이다.
-// B: 사용자가 누를 때만 마커 이름과 배엽 이름을 Europe PMC로 보낸다. 파일·시료 이름·숫자는 보내지 않는다.
+// B: 사용자가 누를 때만 마커 이름과 배엽 이름을 PubMed(안 되면 Europe PMC)로 보낸다. 파일·시료 이름·숫자는 보내지 않는다.
 (function (root) {
   "use strict";
   const REFS = {
@@ -51,14 +51,23 @@
   function buildQuery(markers, lineage) {
     const m = [...new Set(markers.map((t) => String(t).toUpperCase()).filter((t) => /^[A-Z0-9]{1,12}$/.test(t)).map(sym))].slice(0, 4);
     if (!m.length) return null;
-    return `(${m.join(" OR ")}) AND ${LIN_EN[lineage] || "differentiation"} AND ("pluripotent stem cells" OR iPSC OR hESC) AND differentiation AND SRC:MED`;
+    return `(${m.join(" OR ")}) AND ${LIN_EN[lineage] || "differentiation"} AND ("pluripotent stem cells" OR iPSC OR hESC) AND differentiation`;
   }
-  async function search(query, n) {
-    const url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=lite&pageSize=" + (n || 5) + "&query=" + encodeURIComponent(query);
-    const r = await fetch(url, { referrerPolicy: "no-referrer", credentials: "omit" });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const d = await r.json();
-    return ((d.resultList && d.resultList.result) || []).filter((x) => x.pmid && x.title).map((x) => ({ pmid: String(x.pmid), title: String(x.title), authors: String(x.authorString || ""), journal: String(x.journalTitle || ""), year: String(x.pubYear || ""), cited: +x.citedByCount || 0 }));
+  const getJson = async (url) => { const r = await fetch(url, { referrerPolicy: "no-referrer", credentials: "omit" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // PubMed(NCBI E-utilities)를 먼저 쓰고, 안 되면 Europe PMC로 한 번 더 시도한다.
+  async function searchPubMed(query, n) {
+    const base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/", tool = "&tool=qpcr-assist";
+    const ids = ((await getJson(base + "esearch.fcgi?db=pubmed&retmode=json&sort=relevance&retmax=" + n + tool + "&term=" + encodeURIComponent(query))).esearchresult || {}).idlist || [];
+    if (!ids.length) return [];
+    await wait(400);
+    const res = (await getJson(base + "esummary.fcgi?db=pubmed&retmode=json" + tool + "&id=" + ids.join(","))).result || {};
+    return ids.map((id) => res[id]).filter((x) => x && x.title).map((x) => ({ pmid: String(x.uid), title: String(x.title), authors: (x.authors || []).map((a) => a.name).join(", "), journal: String(x.source || ""), year: String(x.pubdate || "").slice(0, 4), cited: null, src: "PubMed" }));
   }
+  async function searchEpmc(query, n) {
+    const d = await getJson("https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=lite&pageSize=" + n + "&query=" + encodeURIComponent(query + " AND SRC:MED"));
+    return ((d.resultList && d.resultList.result) || []).filter((x) => x.pmid && x.title).map((x) => ({ pmid: String(x.pmid), title: String(x.title), authors: String(x.authorString || ""), journal: String(x.journalTitle || ""), year: String(x.pubYear || ""), cited: +x.citedByCount || 0, src: "Europe PMC" }));
+  }
+  async function search(query, n) { try { return await searchPubMed(query, n || 5); } catch (e) { return searchEpmc(query, n || 5); } }
   root.QEvidence = { REFS, MARKERS, RULES, buildQuery, search };
 })(typeof window !== "undefined" ? window : globalThis);
