@@ -1,9 +1,10 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.3.3";
+  const APP_VERSION = "0.4.0";
   const E = window.QEngine, $ = (s) => document.querySelector(s);
-  const state = { plates: [] };            // {plate, opt:{ref, calibrator}, result}
+  const state = { plates: [], open: new Set(), lit: new Map() };   // {plate, opt:{ref, calibrator}, result} · open: 펼친 근거 · lit: 논문 검색 결과
+  const V = window.QEvidence;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const fx = (x) => (!Number.isFinite(x) ? "-" : x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
   const LV = { error: "오류", bad: "이상", warn: "경고", info: "안내" };
@@ -76,6 +77,40 @@
     </div>`;
   }
 
+  // ---------- 판정 근거 (사전) · 비슷한 조건의 논문 (검색) ----------
+  const cite = (k) => { const r = V.REFS[k]; return `<a href="https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/" target="_blank" rel="noopener" title="${esc(r.t)}">${esc(r.a)} ${r.y}, ${esc(r.j)}</a>`; };
+  const cites = (ks) => (ks.length ? ` <span class="refs">${ks.map(cite).join(" · ")}</span>` : "");
+  const offMarkers = (j) => j.alarms.map((a) => a.text.split(" ")[0]);
+  function litBlock(key) {
+    const L = state.lit.get(key); if (!L) return "";
+    if (L.loading) return `<p class="muted small" role="status">찾는 중…</p>`;
+    if (L.error) return `<p class="small" role="status">논문 검색에 연결하지 못했습니다 (${esc(L.error)}). 잠시 뒤 다시 눌러 주세요.</p>`;
+    const grp = (title, q, items) => `<h4>${title}</h4>${items.length ? `<ol class="lit">${items.map((x) => `<li><a href="https://europepmc.org/article/MED/${esc(x.pmid)}" target="_blank" rel="noopener">${esc(x.title)}</a><div class="muted">${esc(x.authors.split(",").slice(0, 3).join(",") + (x.authors.split(",").length > 3 ? " 외" : ""))} · ${esc(x.journal)} ${esc(x.year)} · 인용 ${x.cited}회</div></li>`).join("")}</ol>` : `<p class="muted small">찾은 논문이 없습니다.</p>`}<p class="muted q">검색식: ${esc(q)}</p>`;
+    return L.groups.map((g) => grp(g.title, g.q, g.items)).join("") + `<p class="muted small">Europe PMC의 관련도 순 결과입니다. 이 시료의 판정을 뒷받침한다는 뜻이 아니라 같은 마커와 배엽을 다룬 논문 목록입니다.</p>`;
+  }
+  function evidence(j) {
+    const key = j.sample + "|" + j.lineage, R = V.RULES;
+    const rules = [R.panel, ...(j.notes.some((n) => n.includes("Mesendoderm")) || j.lineage === "endoderm" ? [R.mesendo] : []), R.ddct, R.ref, R.cutoff];
+    const ms = [...j.markers.map(([t]) => t), ...offMarkers(j)].filter((t, i, a) => V.MARKERS[t] && a.indexOf(t) === i);
+    return `<details class="evid" data-ev="${esc(key)}"${state.open.has(key) ? " open" : ""}><summary>근거</summary>
+      <h4>적용한 규칙</h4><ul>${rules.map((r) => `<li>${esc(r.text)}${cites(r.refs)}</li>`).join("")}</ul>
+      <h4>마커</h4><ul>${ms.map((t) => `<li><b>${esc(t)}</b> ${esc(V.MARKERS[t].role)}${cites(V.MARKERS[t].refs)}</li>`).join("")}</ul>
+      <p class="noprint"><button type="button" data-lit="${esc(key)}">비슷한 조건의 논문 찾기</button> <span class="muted small">누르면 마커 이름과 배엽 이름만 공개 논문 데이터베이스(Europe PMC)로 보냅니다. 파일, 시료 이름, 숫자는 보내지 않습니다.</span></p>
+      <div class="litout">${litBlock(key)}</div></details>`;
+  }
+  async function findLit(key) {
+    const ok = state.plates.filter((p) => p.result), j = E.judgeLineage(E.merge(ok.map((p) => p.result))).find((x) => x.sample + "|" + x.lineage === key); if (!j) return;
+    const own = j.markers.filter(([, f]) => f >= 2).map(([t]) => t), q1 = V.buildQuery(own.length ? own : j.markers.map(([t]) => t), j.lineage), q2 = V.buildQuery(offMarkers(j), j.lineage);
+    state.lit.set(key, { loading: true }); render();
+    try {
+      const groups = [];
+      if (q1) groups.push({ title: "해당 배엽 마커를 다룬 논문", q: q1, items: await V.search(q1, 5) });
+      if (q2) groups.push({ title: "함께 오른 다른 배엽 마커를 다룬 논문", q: q2, items: await V.search(q2, 5) });
+      state.lit.set(key, { groups });
+    } catch (e) { state.lit.set(key, { error: e.message || "오류" }); }
+    render();
+  }
+
   // ---------- 3배엽 판정 (여러 판 합침) ----------
   function lineageCard() {
     const ok = state.plates.filter((p) => p.result);
@@ -85,7 +120,8 @@
     const rows = J.map((j) => `<tr><td><b>${esc(j.sample)}</b><div class="muted small">${j.lineage}</div></td>
       <td><span class="badge ${cls[j.verdict]}">${E.VERDICT[j.verdict]}</span></td>
       <td class="small">${j.markers.map(([t, f]) => `${esc(t)} ×${fx(f)}`).join(", ") || "-"}</td>
-      <td><ul class="flags">${j.alarms.map((a) => `<li class="${a.level}">${esc(a.text)}</li>`).join("")}${j.notes.map((n) => `<li class="info">${esc(n)}</li>`).join("")}</ul></td></tr>`).join("");
+      <td><ul class="flags">${j.alarms.map((a) => `<li class="${a.level}">${esc(a.text)}</li>`).join("")}${j.notes.map((n) => `<li class="info">${esc(n)}</li>`).join("")}</ul></td></tr>
+      ${V ? `<tr class="evrow"><td colspan="4">${evidence(j)}</td></tr>` : ""}`).join("");
     return `<h2>3배엽 분화 판정</h2><div class="card"><p class="small muted" style="margin-top:0">파일 ${ok.length}개를 시료 이름으로 합쳤습니다. 배수는 판마다 그 판의 기준 시료로 계산했습니다.</p>
       <div class="scroll"><table><tr><th>시료</th><th>판정</th><th>해당 배엽 마커 (배수)</th><th>다른 배엽 경보 · 알림</th></tr>${rows}</table></div></div>`;
   }
@@ -127,7 +163,7 @@
   ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", (e) => addFiles([...e.dataTransfer.files]));
   $("#demo").onclick = () => { state.plates = []; (window.QDEMO || []).forEach((d) => addPlate(E.parseRows(d.rows, d.name))); render(); };
-  $("#clear").onclick = () => { state.plates = []; render(); };
+  $("#clear").onclick = () => { state.plates = []; state.open.clear(); state.lit.clear(); render(); };
   $("#dlCsv").onclick = () => save("qpcr_fold.csv", csv(), "text/csv");
   $("#dlHtml").onclick = () => save(`qpcr_report_${(() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })()}.html`, report(), "text/html");
   // ---------- 의견 보내기 (판정 개수·숫자와 적은 글만. 파일·시료 이름은 넣지 않는다) ----------
@@ -156,7 +192,8 @@
     window.open(FEEDBACK.formUrl + "?" + p.toString(), "_blank", "noopener");
   };
   $("#print").onclick = () => { document.querySelectorAll("details").forEach((d) => (d.open = true)); $("#printRules").innerHTML = "<b>판정 규칙</b>" + $("#rules").innerHTML; window.print(); };
-  $("#out").addEventListener("click", (e) => { const k = e.target.dataset.rm; if (k !== undefined) { state.plates.splice(+k, 1); render(); } });
+  $("#out").addEventListener("click", (e) => { const k = e.target.dataset.rm; if (k !== undefined) { state.plates.splice(+k, 1); render(); } if (e.target.dataset.lit !== undefined) findLit(e.target.dataset.lit); });
+  $("#out").addEventListener("toggle", (e) => { const k = e.target.dataset && e.target.dataset.ev; if (k === undefined) return; if (e.target.open) state.open.add(k); else state.open.delete(k); }, true);
   $("#out").addEventListener("change", (e) => {
     const t = e.target, k = t.dataset.ref ?? t.dataset.cal; if (k === undefined) return;
     const p = state.plates[+k]; if (t.dataset.ref !== undefined) p.opt.ref = t.value; else p.opt.calibrator = t.value;
