@@ -1,7 +1,7 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.3.1";
+  const APP_VERSION = "0.3.2";
   const E = window.QEngine, $ = (s) => document.querySelector(s);
   const state = { plates: [] };            // {plate, opt:{ref, calibrator}, result}
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -66,8 +66,8 @@
     return `<div class="card">
       <div class="row"><h3 style="margin:0">${esc(pl.file)}</h3><span class="muted small">well ${pl.wells.length} · 시료 ${samples.length} · 유전자 ${targets.length}</span><span style="flex:1"></span>
         <button class="noprint" data-rm="${k}">빼기</button></div>
-      <div class="row small noprint" style="margin:8px 0">기준 유전자 <select data-ref="${k}">${opts(targets, p.opt.ref)}</select>
-        기준 시료 <select data-cal="${k}">${opts(samples, r.calibrator)}</select></div>
+      <div class="row small noprint" style="margin:8px 0"><label>기준 유전자 <select data-ref="${k}">${opts(targets, p.opt.ref)}</select></label>
+        <label>기준 시료 <select data-cal="${k}">${opts(samples, r.calibrator)}</select></label></div>
       <div class="small"><span class="stat"><b style="color:var(--bad)">${cnt.error || 0}</b>오류</span><span class="stat"><b style="color:var(--warn)">${cnt.warn || 0}</b>경고</span><span class="stat"><b style="color:var(--info)">${cnt.info || 0}</b>안내</span>
         ${r.instRef ? `<span class="muted">장비 분석 기준 유전자: ${esc(r.instRef)}</span>` : ""}</div>
       <ul class="flags">${top.map(li).join("")}</ul>
@@ -100,6 +100,7 @@
   function render() {
     const any = state.plates.length > 0;
     ["#dlCsv", "#dlHtml", "#print"].forEach((s) => ($(s).disabled = !any));
+    $("#clear").disabled = !state.plates.length;
     $("#out").innerHTML = any ? `<h2>요약</h2>${summary()}${lineageCard()}<h2>파일별 품질 점검 · 배수</h2>${state.plates.map(plateCard).join("")}` : "";
   }
 
