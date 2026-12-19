@@ -78,7 +78,7 @@ async function claude(env, p) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: env.MODEL || "claude-haiku-5-5", max_tokens: 3000, system: p.system, messages: [{ role: "user", content: p.user }] }),
+    body: JSON.stringify({ model: env.MODEL || "claude-haiku-5-5", max_tokens: 8000, output_config: { effort: env.EFFORT || "low" }, system: p.system, messages: [{ role: "user", content: p.user }] }),
   });
   if (!r.ok) { const e = new Error("model"); e.diag = { status: r.status, body: (await r.text()).slice(0, 300) }; throw e; }
   const d = await r.json();
