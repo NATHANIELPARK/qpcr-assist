@@ -47,11 +47,11 @@
   const LIN_EN = { ectoderm: "ectoderm", mesoderm: "mesoderm", endoderm: "endoderm" };
 
   // B: Europe PMC 검색식. 마커 이름과 배엽 이름만 쓴다.
-  const sym = (t) => (t === "BRACHYURY" || t === "T" ? "(TBXT OR Brachyury)" : t === "SMA" ? "ACTA2" : t === "TUJ1" ? "TUBB3" : t === "VIMENTIN" ? "VIM" : t);
+  const sym = (t) => (t === "BRACHYURY" || t === "T" ? "TBXT[tiab] OR Brachyury[tiab]" : t === "SMA" ? "ACTA2[tiab]" : t === "TUJ1" ? "TUBB3[tiab]" : t === "VIMENTIN" ? "vimentin[tiab]" : t + "[tiab]");
   function buildQuery(markers, lineage) {
     const m = [...new Set(markers.map((t) => String(t).toUpperCase()).filter((t) => /^[A-Z0-9]{1,12}$/.test(t)).map(sym))].slice(0, 4);
     if (!m.length) return null;
-    return `(${m.join(" OR ")}) AND ${LIN_EN[lineage] || "differentiation"} AND ("pluripotent stem cells" OR iPSC OR hESC) AND differentiation`;
+    return `(${m.join(" OR ")}) AND ${LIN_EN[lineage] || "differentiation"}[tiab] AND (pluripotent[tiab] OR iPSC[tiab] OR hESC[tiab]) AND differentiation[tiab]`;
   }
   const getJson = async (url) => { const r = await fetch(url, { referrerPolicy: "no-referrer", credentials: "omit" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -68,6 +68,6 @@
     const d = await getJson("https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=lite&pageSize=" + n + "&query=" + encodeURIComponent(query + " AND SRC:MED"));
     return ((d.resultList && d.resultList.result) || []).filter((x) => x.pmid && x.title).map((x) => ({ pmid: String(x.pmid), title: String(x.title), authors: String(x.authorString || ""), journal: String(x.journalTitle || ""), year: String(x.pubYear || ""), cited: +x.citedByCount || 0, src: "Europe PMC" }));
   }
-  async function search(query, n) { try { return await searchPubMed(query, n || 5); } catch (e) { return searchEpmc(query, n || 5); } }
+  async function search(query, n) { try { return await searchPubMed(query, n || 5); } catch (e) { return searchEpmc(query.replace(/\[tiab\]/g, ""), n || 5); } }
   root.QEvidence = { REFS, MARKERS, RULES, buildQuery, search };
 })(typeof window !== "undefined" ? window : globalThis);

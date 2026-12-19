@@ -9,7 +9,7 @@ const MARKER_LIN = {
   PDGFRA: "mesoderm", BRACHYURY: "mesoderm", TBXT: "mesoderm", T: "mesoderm", SMA: "mesoderm", ACTA2: "mesoderm", VIMENTIN: "mesoderm", BMP2: "mesoderm",
   GATA4: "endoderm", SOX17: "endoderm", AFP: "endoderm", FOXA2: "endoderm", HNF4A: "endoderm",
 };
-const SYM = { BRACHYURY: "(TBXT OR Brachyury)", T: "(TBXT OR Brachyury)", SMA: "ACTA2", TUJ1: "TUBB3", VIMENTIN: "VIM" };
+const SYM = { BRACHYURY: "TBXT[tiab] OR Brachyury[tiab]", T: "TBXT[tiab] OR Brachyury[tiab]", SMA: "ACTA2[tiab]", TUJ1: "TUBB3[tiab]", VIMENTIN: "vimentin[tiab]" };
 const EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
 
 export function validate(body) {
@@ -29,8 +29,8 @@ export function validate(body) {
 export function buildQuery(v) {
   const own = v.markers.filter((m) => m.lin === v.lineage).sort((a, b) => b.fold - a.fold).slice(0, 3);
   const off = v.markers.filter((m) => m.lin !== v.lineage && m.fold >= 10).sort((a, b) => b.fold - a.fold).slice(0, 2);
-  const syms = [...new Set([...own, ...off].map((m) => SYM[m.t] || m.t))];
-  return `(${syms.join(" OR ")}) AND ${v.lineage} AND ("pluripotent stem cells" OR iPSC OR hESC) AND differentiation`;
+  const syms = [...new Set([...own, ...off].map((m) => SYM[m.t] || m.t + "[tiab]"))];
+  return `(${syms.join(" OR ")}) AND ${v.lineage}[tiab] AND (pluripotent[tiab] OR iPSC[tiab] OR hESC[tiab]) AND differentiation[tiab]`;
 }
 
 async function pubmed(query, n) {
@@ -78,11 +78,13 @@ async function claude(env, p) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: env.MODEL || "claude-haiku-5-5", max_tokens: 1200, system: p.system, messages: [{ role: "user", content: p.user }] }),
+    body: JSON.stringify({ model: env.MODEL || "claude-haiku-5-5", max_tokens: 3000, system: p.system, messages: [{ role: "user", content: p.user }] }),
   });
-  if (!r.ok) throw new Error("model " + r.status);
+  if (!r.ok) { const e = new Error("model"); e.diag = { status: r.status, body: (await r.text()).slice(0, 300) }; throw e; }
   const d = await r.json();
-  return (d.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
+  const text = (d.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
+  if (!text) { const e = new Error("empty"); e.diag = { stop: d.stop_reason, types: (d.content || []).map((c) => c.type), usage: d.usage }; throw e; }
+  return text;
 }
 
 // 초록에 없는 PMID 인용은 지운다
@@ -121,6 +123,6 @@ export default {
       if (!arts.length) return json({ error: "no_evidence", left }, 200);
       const text = cleanCitations(await claude(env, buildPrompt(v, arts)), arts);
       return json({ text, refs: arts.map(({ pmid, title, journal, year }) => ({ pmid, title, journal, year })), left });
-    } catch (e) { return json({ error: "upstream", left }, 502); }
+    } catch (e) { return json({ error: "upstream", why: e.message, diag: e.diag || null, left }, 502); }
   },
 };
