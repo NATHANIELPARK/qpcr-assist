@@ -1,7 +1,7 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.5.1";
+  const APP_VERSION = "0.5.2";
   const INTERPRET_URL = "https://qpcr-assist-interpret.nathanielpark.workers.dev/";   // 해석 서버 주소. 비어 있으면 "AI 해석" 버튼을 보이지 않는다.
   const E = window.QEngine, $ = (s) => document.querySelector(s);
   const state = { plates: [], open: new Set(), lit: new Map(), ai: new Map() };   // {plate, opt:{ref, calibrator}, result} · open: 펼친 근거 · lit: 논문 검색 결과
@@ -123,7 +123,7 @@
     if (A.error) return `<p class="small" role="status">${esc(AI_ERR[A.error] || AI_ERR.upstream)}</p>`;
     const body = esc(A.text).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/\[PMID:(\d+)\]/g, '<a class="refs" href="https://pubmed.ncbi.nlm.nih.gov/$1/" target="_blank" rel="noopener">[PMID:$1]</a>').split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
     return `<h4>AI 해석</h4><div class="aitext">${body}</div>
-      <h4>근거로 준 논문 초록 ${A.refs.length}편</h4><ol class="lit">${A.refs.map((r) => `<li><a href="https://pubmed.ncbi.nlm.nih.gov/${esc(r.pmid)}/" target="_blank" rel="noopener">${esc(r.title)}</a><div class="muted">${esc(`${r.journal} ${r.year}`.trim())}</div></li>`).join("")}</ol>
+      <h4>인용한 논문 ${A.refs.length}편${A.read ? ` (검색된 초록 ${A.read}편 중)` : ""}</h4><ol class="lit">${A.refs.map((r) => `<li><a href="https://pubmed.ncbi.nlm.nih.gov/${esc(r.pmid)}/" target="_blank" rel="noopener">${esc(r.title)}</a><div class="muted">${esc(`${r.journal} ${r.year}`.trim())}</div></li>`).join("")}</ol>
       <p class="muted small">AI가 위 초록만 보고 쓴 글입니다. 틀릴 수 있으니 인용된 논문을 직접 확인하세요. 최종 판단은 연구자가 합니다.${Number.isFinite(A.left) ? ` 오늘 남은 무료 횟수 ${A.left}회.` : ""}</p>`;
   }
   async function askAI(key) {
@@ -134,7 +134,7 @@
     try {
       const r = await fetch(INTERPRET_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lineage: j.lineage, verdict: j.verdict, markers }), referrerPolicy: "no-referrer", credentials: "omit" });
       const d = await r.json();
-      state.ai.set(key, d.text ? { text: String(d.text), refs: Array.isArray(d.refs) ? d.refs : [], left: +d.left } : { error: d.error || "upstream" });
+      state.ai.set(key, d.text ? { text: String(d.text), refs: Array.isArray(d.refs) ? d.refs : [], read: +d.read || 0, left: +d.left } : { error: d.error || "upstream" });
     } catch (e) { state.ai.set(key, { error: "upstream" }); }
     render();
   }

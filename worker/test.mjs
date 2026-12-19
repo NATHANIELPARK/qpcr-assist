@@ -14,7 +14,7 @@ const kv=new Map();const env={QUOTA:{get:async k=>kv.get(k),put:async(k,v)=>kv.s
 let calls=[];globalThis.fetch=async(u,o)=>{calls.push(String(u).slice(0,60));if(String(u).includes('esearch'))return{json:async()=>({esearchresult:{idlist:['111']}})};if(String(u).includes('efetch'))return{text:async()=>xml};return{ok:true,json:async()=>{const b=JSON.parse(o.body);calls.push(b.model);return{content:[{type:'text',text:'해석 [PMID:111] 그리고 [PMID:5]'}]}}}};
 const rq=(body,origin='https://nathanielpark.github.io',method='POST')=>new Request('https://w.example/',{method,headers:{Origin:origin,'content-type':'application/json'},body:method==='POST'?JSON.stringify(body):undefined});
 const good={lineage:'endoderm',verdict:'pass',markers:[['SOX17',65.5]]};
-let r=await w.fetch(rq(good),env);let d=await r.json();A(r.status===200&&d.text==='해석 [PMID:111] 그리고 '&&d.refs.length===1&&d.left===1,'happy path');
+let r=await w.fetch(rq(good),env);let d=await r.json();A(r.status===200&&d.text==='해석 [PMID:111] 그리고 '&&d.refs.length===1&&d.read===1&&d.left===1,'happy path');
 A(calls.includes('claude-haiku-5-5'),'model');
 r=await w.fetch(rq(good,'https://evil.example'),env);A(r.status===403,'origin blocked');
 r=await w.fetch(rq({lineage:'endoderm'}),env);A(r.status===400,'bad input 400');

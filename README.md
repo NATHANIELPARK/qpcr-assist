@@ -99,7 +99,7 @@ Nathaniel Park (GitHub NATHANIELPARK) · jubranp@gmail.com · MIT License
 
 ## AI 해석 (v0.5.1)
 
-"근거" 안의 "AI 해석 받기"를 누르면 배엽 이름, 판정, 마커 이름과 배수만 해석 서버(`worker/`, Cloudflare Worker)로 보냅니다. 서버는 PubMed에서 같은 마커와 배엽을 다룬 논문 초록을 최대 6편 찾아 Claude에게 주고, 그 초록에 근거한 해석을 돌려줍니다.
+"근거" 안의 "AI 해석 받기"를 누르면 배엽 이름, 판정, 마커 이름과 배수만 해석 서버(`worker/`, Cloudflare Worker)로 보냅니다. 서버는 PubMed에서 같은 마커와 배엽을 다룬 논문 초록을 최대 10편 찾아 Claude에게 주고, 그 초록에 근거한 해석을 돌려줍니다.
 
 - 파일, 시료 이름, 자유 입력 글은 보내지 않습니다. 서버는 패널에 있는 마커 이름과 숫자만 받습니다.
 - 초록에 없는 논문 번호를 인용하면 서버가 지웁니다.
