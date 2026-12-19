@@ -1,0 +1,16 @@
+name = "qpcr-assist-interpret"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOW_ORIGIN = "https://nathanielpark.github.io"
+DAILY_CAP = "10"
+IP_CAP = "3"
+MODEL = "claude-haiku-5-5"
+
+# KV 이름공간을 만든 뒤 id를 넣는다:  npx wrangler kv namespace create QUOTA
+[[kv_namespaces]]
+binding = "QUOTA"
+id = "REPLACE_WITH_KV_ID"
+
+# API 키는 파일에 적지 않는다:  npx wrangler secret put ANTHROPIC_API_KEY

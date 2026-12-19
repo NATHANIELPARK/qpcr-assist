@@ -1,9 +1,10 @@
 // app.js — 화면: 파일 올리기 → 판마다 품질 점검·배수 → 여러 판을 합친 3배엽 판정 → 리포트
 (function () {
   "use strict";
-  const APP_VERSION = "0.4.1";
+  const APP_VERSION = "0.5.0";
+  const INTERPRET_URL = "";   // 해석 서버 주소. 비어 있으면 "AI 해석" 버튼을 보이지 않는다.
   const E = window.QEngine, $ = (s) => document.querySelector(s);
-  const state = { plates: [], open: new Set(), lit: new Map() };   // {plate, opt:{ref, calibrator}, result} · open: 펼친 근거 · lit: 논문 검색 결과
+  const state = { plates: [], open: new Set(), lit: new Map(), ai: new Map() };   // {plate, opt:{ref, calibrator}, result} · open: 펼친 근거 · lit: 논문 검색 결과
   const V = window.QEvidence;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const fx = (x) => (!Number.isFinite(x) ? "-" : x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
@@ -96,7 +97,9 @@
       <h4>적용한 규칙</h4><ul>${rules.map((r) => `<li>${esc(r.text)}${cites(r.refs)}</li>`).join("")}</ul>
       <h4>마커</h4><ul>${ms.map((t) => `<li><b>${esc(t)}</b> ${esc(V.MARKERS[t].role)}${cites(V.MARKERS[t].refs)}</li>`).join("")}</ul>
       <p class="noprint"><button type="button" data-lit="${esc(key)}">비슷한 조건의 논문 찾기</button> <span class="muted small">누르면 마커 이름과 배엽 이름만 공개 논문 데이터베이스(PubMed)로 보냅니다. 파일, 시료 이름, 숫자는 보내지 않습니다.</span></p>
-      <div class="litout">${litBlock(key)}</div></details>`;
+      <div class="litout">${litBlock(key)}</div>
+      ${INTERPRET_URL ? `<p class="noprint"><button type="button" data-ai="${esc(key)}">AI 해석 받기</button> <span class="muted small">누르면 배엽 이름, 판정, 마커 이름과 배수를 해석 서버로 보냅니다. 파일과 시료 이름은 보내지 않습니다. 하루 전체 10회까지 무료입니다.</span></p>` : ""}
+      <div class="aiout">${aiBlock(key)}</div></details>`;
   }
   async function findLit(key) {
     const ok = state.plates.filter((p) => p.result), j = E.judgeLineage(E.merge(ok.map((p) => p.result))).find((x) => x.sample + "|" + x.lineage === key); if (!j) return;
@@ -109,6 +112,30 @@
       if (q2) groups.push({ title: "함께 오른 다른 배엽 마커를 다룬 논문", q: q2, items: await V.search(q2, 5) });
       state.lit.set(key, { groups });
     } catch (e) { state.lit.set(key, { error: e.message || "오류" }); }
+    render();
+  }
+
+  // ---------- AI 해석 (서버가 PubMed 초록을 찾아 Claude에게 주고 받은 글) ----------
+  const AI_ERR = { quota_day: "오늘 무료 횟수(전체 10회)를 다 썼습니다. 내일 다시 눌러 주세요.", quota_ip: "오늘 이 네트워크에서 쓸 수 있는 횟수(3회)를 다 썼습니다.", no_evidence: "근거로 쓸 논문 초록을 찾지 못해 해석을 만들지 않았습니다.", input: "보낼 수 있는 마커가 없습니다.", upstream: "해석 서버가 응답하지 못했습니다. 잠시 뒤 다시 눌러 주세요." };
+  function aiBlock(key) {
+    const A = state.ai.get(key); if (!A) return "";
+    if (A.loading) return `<p class="muted small" role="status">해석을 쓰는 중… (10~20초)</p>`;
+    if (A.error) return `<p class="small" role="status">${esc(AI_ERR[A.error] || AI_ERR.upstream)}</p>`;
+    const body = esc(A.text).replace(/\[PMID:(\d+)\]/g, '<a class="refs" href="https://pubmed.ncbi.nlm.nih.gov/$1/" target="_blank" rel="noopener">[PMID:$1]</a>').split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
+    return `<h4>AI 해석</h4><div class="aitext">${body}</div>
+      <h4>근거로 준 논문 초록 ${A.refs.length}편</h4><ol class="lit">${A.refs.map((r) => `<li><a href="https://pubmed.ncbi.nlm.nih.gov/${esc(r.pmid)}/" target="_blank" rel="noopener">${esc(r.title)}</a><div class="muted">${esc(`${r.journal} ${r.year}`.trim())}</div></li>`).join("")}</ol>
+      <p class="muted small">AI가 위 초록만 보고 쓴 글입니다. 틀릴 수 있으니 인용된 논문을 직접 확인하세요. 최종 판단은 연구자가 합니다.${Number.isFinite(A.left) ? ` 오늘 남은 무료 횟수 ${A.left}회.` : ""}</p>`;
+  }
+  async function askAI(key) {
+    const ok = state.plates.filter((p) => p.result), merged = E.merge(ok.map((p) => p.result)), j = E.judgeLineage(merged).find((x) => x.sample + "|" + x.lineage === key); if (!j) return;
+    const markers = merged.filter((r) => r.sample === j.sample && E.lineageOf(r.target) && Number.isFinite(r.fold) && r.fold > 0).map((r) => [r.target, +r.fold.toPrecision(4)]).slice(0, 20);
+    if (!markers.length) { state.ai.set(key, { error: "input" }); return render(); }
+    state.ai.set(key, { loading: true }); render();
+    try {
+      const r = await fetch(INTERPRET_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lineage: j.lineage, verdict: j.verdict, markers }), referrerPolicy: "no-referrer", credentials: "omit" });
+      const d = await r.json();
+      state.ai.set(key, d.text ? { text: String(d.text), refs: Array.isArray(d.refs) ? d.refs : [], left: +d.left } : { error: d.error || "upstream" });
+    } catch (e) { state.ai.set(key, { error: "upstream" }); }
     render();
   }
 
@@ -164,7 +191,7 @@
   ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", (e) => addFiles([...e.dataTransfer.files]));
   $("#demo").onclick = () => { state.plates = []; (window.QDEMO || []).forEach((d) => addPlate(E.parseRows(d.rows, d.name))); render(); };
-  $("#clear").onclick = () => { state.plates = []; state.open.clear(); state.lit.clear(); render(); };
+  $("#clear").onclick = () => { state.plates = []; state.open.clear(); state.lit.clear(); state.ai.clear(); render(); };
   $("#dlCsv").onclick = () => save("qpcr_fold.csv", csv(), "text/csv");
   $("#dlHtml").onclick = () => save(`qpcr_report_${(() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })()}.html`, report(), "text/html");
   // ---------- 의견 보내기 (판정 개수·숫자와 적은 글만. 파일·시료 이름은 넣지 않는다) ----------
@@ -193,7 +220,7 @@
     window.open(FEEDBACK.formUrl + "?" + p.toString(), "_blank", "noopener");
   };
   $("#print").onclick = () => { document.querySelectorAll("details").forEach((d) => (d.open = true)); $("#printRules").innerHTML = "<b>판정 규칙</b>" + $("#rules").innerHTML; window.print(); };
-  $("#out").addEventListener("click", (e) => { const k = e.target.dataset.rm; if (k !== undefined) { state.plates.splice(+k, 1); render(); } if (e.target.dataset.lit !== undefined) findLit(e.target.dataset.lit); });
+  $("#out").addEventListener("click", (e) => { const k = e.target.dataset.rm; if (k !== undefined) { state.plates.splice(+k, 1); render(); } if (e.target.dataset.lit !== undefined) findLit(e.target.dataset.lit); if (e.target.dataset.ai !== undefined) askAI(e.target.dataset.ai); });
   $("#out").addEventListener("toggle", (e) => { const k = e.target.dataset && e.target.dataset.ev; if (k === undefined) return; if (e.target.open) state.open.add(k); else state.open.delete(k); }, true);
   $("#out").addEventListener("change", (e) => {
     const t = e.target, k = t.dataset.ref ?? t.dataset.cal; if (k === undefined) return;
